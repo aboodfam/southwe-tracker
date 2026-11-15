@@ -676,7 +676,7 @@ play("notification", 0.9);
                         onEdit={() => openEditExercise(ex)}
                         accent={accent}
                       />
-                      <ExerciseResultLog dayId={selectedDay._id} exerciseId={ex.id} dateKey={dateKey} history={resultHistory?.filter(result => result.dayId === selectedDay._id && result.exerciseId === ex.id)} />
+                      <ExerciseResultLog plannedSets={ex.sets} repTarget={ex.reps} dayId={selectedDay._id} exerciseId={ex.id} dateKey={dateKey} history={resultHistory?.filter(result => result.dayId === selectedDay._id && result.exerciseId === ex.id)} />
                     </div>
                   ))}
                   <button

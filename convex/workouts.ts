@@ -4,6 +4,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { LIMITS, assertCurrentLocalDate, assertIntegerInRange, assertShortId, cleanLongText, cleanText, enforceRateLimit } from "./security";
 import { shiftUtcDateKey } from "./date";
 import { keepDeleted } from "./recovery";
+import { MAX_SETS_PER_EXERCISE, setWeekBounds, summarizeSetWeeks } from "./setMath";
 
 const uid = () =>
   `${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`;
@@ -630,5 +631,167 @@ export const backfillWorkoutProgress = internalMutation({
     }
 
     return { scanned: docs.length, patched };
+  },
+});
+
+
+// Per-set entries have their own records: logging never changes completion checkmarks.
+export const logSet = mutation({
+  args: {
+    dayId: v.id("workoutDays"),
+    exerciseId: v.string(),
+    dateKey: v.string(),
+    setNumber: v.number(),
+    reps: v.optional(v.number()),
+    weightKg: v.optional(v.number()),
+    holdSeconds: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const date = assertCurrentLocalDate(args.dateKey);
+    const day = await ctx.db.get(args.dayId);
+    if (
+      !day ||
+      day.userId !== userId ||
+      !day.isActive ||
+      day.deletedAt !== undefined
+    )
+      throw new Error("Workout day not found");
+    const exerciseId = assertShortId(args.exerciseId, "Exercise id", 100);
+    const exercise = day.exercises.find((item) => item.id === exerciseId);
+    if (!exercise || exercise.isWarmup) throw new Error("Exercise not found");
+    assertIntegerInRange(
+      args.setNumber,
+      "Set number",
+      1,
+      MAX_SETS_PER_EXERCISE,
+    );
+    if (args.reps !== undefined)
+      assertIntegerInRange(args.reps, "Reps", 1, 1000);
+    if (
+      args.holdSeconds !== undefined &&
+      (!Number.isFinite(args.holdSeconds) ||
+        args.holdSeconds <= 0 ||
+        args.holdSeconds > 3600 ||
+        args.reps !== undefined)
+    )
+      throw new Error(
+        "Enter a hold time above 0 and up to 3600 seconds, without reps.",
+      );
+    if (
+      args.weightKg !== undefined &&
+      (!Number.isFinite(args.weightKg) ||
+        args.weightKg < 0 ||
+        args.weightKg > 1000)
+    )
+      throw new Error("Enter a load from 0 to 1000 kg.");
+    if (
+      args.holdSeconds === undefined &&
+      args.reps === undefined &&
+      args.weightKg === undefined
+    )
+      throw new Error("Enter reps, weight or hold time.");
+    await enforceRateLimit(ctx, userId, "workouts:sets", 120, 60000);
+    const existing = await ctx.db
+      .query("workoutSets")
+      .withIndex("by_session_set", (q) =>
+        q
+          .eq("userId", userId)
+          .eq("workoutDayId", args.dayId)
+          .eq("exerciseId", exerciseId)
+          .eq("date", date)
+          .eq("setNumber", args.setNumber),
+      )
+      .unique();
+    const values = {
+      exerciseName: exercise.name,
+      dayName: day.name,
+      reps: args.reps,
+      weightKg: args.weightKg,
+      holdSeconds: args.holdSeconds,
+    };
+    if (existing) {
+      await ctx.db.patch(existing._id, values);
+      return existing._id;
+    }
+    return await ctx.db.insert("workoutSets", {
+      userId,
+      workoutDayId: args.dayId,
+      exerciseId,
+      date,
+      setNumber: args.setNumber,
+      ...values,
+    });
+  },
+});
+export const deleteSet = mutation({
+  args: { setId: v.id("workoutSets"), dateKey: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const today = assertCurrentLocalDate(args.dateKey),
+      entry = await ctx.db.get(args.setId);
+    if (!entry || entry.userId !== userId) throw new Error("Set not found");
+    if (entry.date !== today)
+      throw new Error("Only today's sets can be edited.");
+    await enforceRateLimit(ctx, userId, "workouts:sets", 120, 60000);
+    await ctx.db.delete(entry._id);
+  },
+});
+export const getSetHistory = query({
+  args: {
+    dayId: v.id("workoutDays"),
+    exerciseId: v.string(),
+    dateKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const today = assertCurrentLocalDate(args.dateKey),
+      day = await ctx.db.get(args.dayId);
+    if (!day || day.userId !== userId) return [];
+    const exerciseId = assertShortId(args.exerciseId, "Exercise id", 100);
+    return await ctx.db
+      .query("workoutSets")
+      .withIndex("by_exercise_date", (q) =>
+        q
+          .eq("userId", userId)
+          .eq("workoutDayId", args.dayId)
+          .eq("exerciseId", exerciseId)
+          .gte("date", shiftUtcDateKey(today, -41))
+          .lte("date", today),
+      )
+      .order("desc")
+      .take(MAX_SETS_PER_EXERCISE * 42);
+  },
+});
+export const getWeeklySets = query({
+  args: {
+    dateKey: v.string(),
+    mode: v.union(v.literal("current"), v.literal("completed")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    const bounds = setWeekBounds(
+      assertCurrentLocalDate(args.dateKey),
+      args.mode,
+    );
+    if (!userId) return { ...bounds, complete: true, exercises: [] };
+    const rows = await ctx.db
+      .query("workoutSets")
+      .withIndex("by_user_date", (q) =>
+        q
+          .eq("userId", userId)
+          .gte("date", bounds.previousStart)
+          .lte("date", bounds.end),
+      )
+      .take(4001);
+    // Never present capped totals as a complete comparison.
+    return {
+      ...bounds,
+      complete: rows.length <= 4000,
+      exercises: rows.length > 4000 ? [] : summarizeSetWeeks(rows, bounds),
+    };
   },
 });

@@ -32,6 +32,7 @@ export const deleteMyAccount = mutation({
     const workouts = await ctx.db.query("workouts").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
     const workoutDays = await ctx.db.query("workoutDays").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
     const workoutStats = await ctx.db.query("workoutStats").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+    const workoutSets = await ctx.db.query("workoutSets").withIndex("by_user_date", (q) => q.eq("userId", userId)).collect();
     const workoutProgress = await ctx.db.query("workoutProgress").withIndex("by_user_date", (q) => q.eq("userId", userId)).collect();
     const dailyProgress = await ctx.db.query("dailyProgress").withIndex("by_user_date", (q) => q.eq("userId", userId)).collect();
     const dailyResetState = await ctx.db.query("dailyResetState").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
@@ -52,6 +53,7 @@ export const deleteMyAccount = mutation({
     for (const doc of workoutDays) await ctx.db.delete(doc._id);
     for (const doc of workoutStats) await ctx.db.delete(doc._id);
     for (const doc of workoutProgress) await ctx.db.delete(doc._id);
+    for (const doc of workoutSets) await ctx.db.delete(doc._id);
     for (const doc of dailyProgress) await ctx.db.delete(doc._id);
     for (const doc of dailyResetState) await ctx.db.delete(doc._id);
     for (const doc of athkarSessions) await ctx.db.delete(doc._id);

@@ -12,6 +12,7 @@ import {
 import { WeeklyReview } from "./WeeklyReview";
 import { Icon } from "./icons";
 import { useLocalDateKey } from "../hooks/useLocalDateKey";
+import { WeeklySetProgress } from "./WeeklySetProgress";
 import { resultLabel } from "./ExerciseResultLog";
 
 const labels = { routines: "Routines", workouts: "Workouts", habits: "Habits" };
@@ -498,80 +499,88 @@ export function ProgressPage() {
       )}
       {view === "training" && (
         <>
-          <section className={card}>
-            <div className="flex items-center gap-3">
-              <Icon
-                name="workout"
-                className="h-6 w-6 text-[rgb(var(--sw-accent-rgb))]"
-              />
-              <h2 className="text-xl font-bold">
-                {tr("Your latest best sets")}
-              </h2>
-            </div>
-            {recentResults.length ? (
-              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {recentResults.map((result) => {
-                  const previous = (results ?? []).find(
-                    (item) =>
-                      item.dayId === result.dayId &&
-                      item.exerciseId === result.exerciseId &&
-                      item.date < result.date,
-                  );
-                  const comparison = previous
-                    ? compareResults(result, previous)
-                    : null;
-                  return (
-                    <article
-                      key={String(result.dayId) + result.exerciseId}
-                      className="rounded-2xl border border-white/10 bg-white/[.025] p-4"
-                    >
-                      <p className="text-xs text-white/50">
-                        {result.dayName} · {shortDate(result.date)}
-                      </p>
-                      <h3 className="mt-2 break-words font-bold">
-                        {result.name}
-                      </h3>
-                      <p className="mt-4 text-xl font-black text-[rgb(var(--sw-accent-rgb))]">
-                        {resultLabel(result)}
-                      </p>
-                      <p className="mt-2 text-xs leading-5 text-white/60">
-                        {comparison ??
-                          (previous
-                            ? tr(
-                                "Different reps or load—compare the sets below.",
-                              )
-                            : tr(
-                                "Baseline saved. Your next session gives you a comparison.",
-                              ))}
-                      </p>
-                      {previous && (
-                        <p className="mt-2 text-xs text-white/50">
-                          {tr("Previous:")} {resultLabel(previous)} ·{" "}
-                          {shortDate(previous.date)}
-                        </p>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm leading-6 text-white/60">
-                {tr(
-                  "Log a best set in your workout to see how you improve over time.",
-                )}
-              </p>
-            )}
-            <details className="mt-4 text-xs leading-6 text-white/50">
-              <summary className="cursor-pointer">
-                {tr("About these comparisons")}
+          <WeeklySetProgress dateKey={dateKey} />
+          {recentResults.length > 0 && (
+            <details className={card}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                {tr("Earlier best-set records")}
               </summary>
-              <p>
-                {tr(
-                  "Shows up to 6 exercises from the latest 120 workout records within 90 days. Use the same exercise variation and load convention when comparing.",
+              <section className="mt-4">
+                <div className="flex items-center gap-3">
+                  <Icon
+                    name="workout"
+                    className="h-6 w-6 text-[rgb(var(--sw-accent-rgb))]"
+                  />
+                  <h2 className="text-xl font-bold">
+                    {tr("Your latest best sets")}
+                  </h2>
+                </div>
+                {recentResults.length ? (
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {recentResults.map((result) => {
+                      const previous = (results ?? []).find(
+                        (item) =>
+                          item.dayId === result.dayId &&
+                          item.exerciseId === result.exerciseId &&
+                          item.date < result.date,
+                      );
+                      const comparison = previous
+                        ? compareResults(result, previous)
+                        : null;
+                      return (
+                        <article
+                          key={String(result.dayId) + result.exerciseId}
+                          className="rounded-2xl border border-white/10 bg-white/[.025] p-4"
+                        >
+                          <p className="text-xs text-white/50">
+                            {result.dayName} · {shortDate(result.date)}
+                          </p>
+                          <h3 className="mt-2 break-words font-bold">
+                            {result.name}
+                          </h3>
+                          <p className="mt-4 text-xl font-black text-[rgb(var(--sw-accent-rgb))]">
+                            {resultLabel(result)}
+                          </p>
+                          <p className="mt-2 text-xs leading-5 text-white/60">
+                            {comparison ??
+                              (previous
+                                ? tr(
+                                    "Different reps or load—compare the sets below.",
+                                  )
+                                : tr(
+                                    "Baseline saved. Your next session gives you a comparison.",
+                                  ))}
+                          </p>
+                          {previous && (
+                            <p className="mt-2 text-xs text-white/50">
+                              {tr("Previous:")} {resultLabel(previous)} ·{" "}
+                              {shortDate(previous.date)}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-4 text-sm leading-6 text-white/60">
+                    {tr(
+                      "Log a best set in your workout to see how you improve over time.",
+                    )}
+                  </p>
                 )}
-              </p>
+                <details className="mt-4 text-xs leading-6 text-white/50">
+                  <summary className="cursor-pointer">
+                    {tr("About these comparisons")}
+                  </summary>
+                  <p>
+                    {tr(
+                      "Shows up to 6 exercises from the latest 120 workout records within 90 days. Use the same exercise variation and load convention when comparing.",
+                    )}
+                  </p>
+                </details>
+              </section>
             </details>
-          </section>
+          )}
         </>
       )}
       {view === "trends" && (

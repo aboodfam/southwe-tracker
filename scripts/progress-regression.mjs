@@ -280,11 +280,11 @@ test("setup is optional, non-destructive and idempotent", async () => {
 });
 test("workspace preferences enforce a visible starting page and leave plans alone", async () => {
   const ctx = fakeContext({ workoutDays: [source] });
-  await assert.rejects(workspace.savePreferences._handler(ctx, { hiddenPages: ["workout"], startPage: "workout", quiet: false }), /visible/);
-  await assert.rejects(workspace.savePreferences._handler(ctx, { hiddenPages: ["today"], startPage: "today", quiet: false }), /available/);
-  await workspace.savePreferences._handler(ctx, { hiddenPages: ["athkar", "macros"], startPage: "workout", quiet: true });
+  await assert.rejects(workspace.savePreferences._handler(ctx, { hiddenPages: ["workout"], startPage: "workout" }), /visible/);
+  await assert.rejects(workspace.savePreferences._handler(ctx, { hiddenPages: ["today"], startPage: "today" }), /visible/);
+  await workspace.savePreferences._handler(ctx, { hiddenPages: ["athkar", "macros"], startPage: "workout" });
   const saved = await workspace.getPreferences._handler(ctx, {});
-  assert.equal(saved.startPage, "workout"); assert.equal(saved.quiet, true);
+  assert.equal(saved.startPage, "workout"); assert.equal(saved.quiet, undefined);
   assert.deepEqual(await ctx.db.get(source._id), source);
   assert.equal(await workspace.getPreferences._handler(fakeContext({}, null), {}), null);
 });

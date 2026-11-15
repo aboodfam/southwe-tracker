@@ -27,6 +27,7 @@ import type * as recovery from "../recovery.js";
 import type * as router from "../router.js";
 import type * as routines from "../routines.js";
 import type * as security from "../security.js";
+import type * as setMath from "../setMath.js";
 import type * as supportModel from "../supportModel.js";
 import type * as userData from "../userData.js";
 import type * as workouts from "../workouts.js";
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   router: typeof router;
   routines: typeof routines;
   security: typeof security;
+  setMath: typeof setMath;
   supportModel: typeof supportModel;
   userData: typeof userData;
   workouts: typeof workouts;

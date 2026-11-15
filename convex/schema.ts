@@ -124,6 +124,14 @@ const applicationTables = {
     lastCompletionDate: v.optional(v.string()),
   }).index("by_user", ["userId"]),
 
+  workoutSets: defineTable({
+    userId: v.id("users"), workoutDayId: v.id("workoutDays"), exerciseId: v.string(),
+    exerciseName: v.string(), dayName: v.string(), date: v.string(), setNumber: v.number(),
+    reps: v.optional(v.number()), weightKg: v.optional(v.number()), holdSeconds: v.optional(v.number()),
+  }).index("by_user_date", ["userId", "date"])
+    .index("by_exercise_date", ["userId", "workoutDayId", "exerciseId", "date"])
+    .index("by_session_set", ["userId", "workoutDayId", "exerciseId", "date", "setNumber"]),
+
   workoutProgress: defineTable({
     userId: v.id("users"),
     date: v.string(),

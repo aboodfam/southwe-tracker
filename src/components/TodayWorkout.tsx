@@ -240,6 +240,8 @@ export function TodayWorkout({
                             </span>
                           </label>
                           <ExerciseResultLog
+                            plannedSets={exercise.sets}
+                            repTarget={exercise.reps}
                             dayId={day._id}
                             exerciseId={exercise.id}
                             dateKey={dateKey}
