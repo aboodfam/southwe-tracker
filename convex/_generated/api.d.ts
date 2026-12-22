@@ -10,16 +10,20 @@
 
 import type * as account from "../account.js";
 import type * as athkar from "../athkar.js";
+import type * as athkarCompletionHistory from "../athkarCompletionHistory.js";
 import type * as auth from "../auth.js";
 import type * as daily from "../daily.js";
 import type * as date from "../date.js";
 import type * as daySupport from "../daySupport.js";
 import type * as deviceAuth from "../deviceAuth.js";
 import type * as habits from "../habits.js";
+import type * as homeLayout from "../homeLayout.js";
 import type * as http from "../http.js";
-import type * as nativeRecaps from "../nativeRecaps.js";
-import type * as nativeRecapModel from "../nativeRecapModel.js";
 import type * as migrations from "../migrations.js";
+import type * as nativeRecapModel from "../nativeRecapModel.js";
+import type * as nativeRecaps from "../nativeRecaps.js";
+import type * as passwordLogin from "../passwordLogin.js";
+import type * as passwordNode from "../passwordNode.js";
 import type * as planFormat from "../planFormat.js";
 import type * as progress from "../progress.js";
 import type * as progressMath from "../progressMath.js";
@@ -42,16 +46,20 @@ import type {
 declare const fullApi: ApiFromModules<{
   account: typeof account;
   athkar: typeof athkar;
+  athkarCompletionHistory: typeof athkarCompletionHistory;
   auth: typeof auth;
   daily: typeof daily;
   date: typeof date;
   daySupport: typeof daySupport;
   deviceAuth: typeof deviceAuth;
   habits: typeof habits;
+  homeLayout: typeof homeLayout;
   http: typeof http;
-  nativeRecaps: typeof nativeRecaps;
-  nativeRecapModel: typeof nativeRecapModel;
   migrations: typeof migrations;
+  nativeRecapModel: typeof nativeRecapModel;
+  nativeRecaps: typeof nativeRecaps;
+  passwordLogin: typeof passwordLogin;
+  passwordNode: typeof passwordNode;
   planFormat: typeof planFormat;
   progress: typeof progress;
   progressMath: typeof progressMath;

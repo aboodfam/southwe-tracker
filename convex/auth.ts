@@ -1,3 +1,5 @@
+import { internal } from "./_generated/api";
+import { ConvexCredentials, type ConvexCredentialsUserConfig } from "@convex-dev/auth/providers/ConvexCredentials";
 import Google from "@auth/core/providers/google";
 import { convexAuth, getAuthUserId, type EmailConfig } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
@@ -44,7 +46,7 @@ function createResetCodeProvider(): EmailConfig {
   };
 }
 
-const passwordProvider = Password({
+const standardPassword = Password({
   reset: createResetCodeProvider(),
   profile(params) {
     const email = String(params.email ?? "").trim().toLowerCase();
@@ -55,6 +57,25 @@ const passwordProvider = Password({
     if (password.length < 8 || password.length > 128) {
       throw new Error("Password must be between 8 and 128 characters");
     }
+  },
+});
+
+// Password stores configured callbacks in options until Convex Auth initializes it.
+const defaults = (standardPassword as unknown as { options: ConvexCredentialsUserConfig }).options;
+const passwordProvider = ConvexCredentials({
+  ...defaults,
+  async authorize(params, ctx) {
+    if (params.flow !== "signIn") return defaults.authorize(params, ctx);
+    const email = String(params.email ?? "").trim().toLowerCase();
+    const password = params.password;
+    if (!email.includes("@") || email.length > 254 || typeof password !== "string" ||
+        !password || password.length > 128) throw new Error("Invalid credentials");
+    const attempt = await ctx.runMutation(internal.passwordLogin.reserve, { email });
+    if (attempt && await ctx.runAction(internal.passwordNode.verify, { password, hash: attempt.hash })) {
+      const result = await ctx.runMutation(internal.passwordLogin.finish, { ...attempt, email });
+      if (result) return result;
+    }
+    throw new Error("Invalid credentials");
   },
 });
 
