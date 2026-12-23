@@ -1,3 +1,4 @@
+import { groupExercises, moveItem } from "../lib/exerciseOrder";
 import { ChoiceSelect } from "./ChoiceSelect";
 import { WORKOUT_SPLITS, resolveWorkoutSplit, type WorkoutSplit } from "../lib/workoutSplits";
 import { muscleLabel } from "../i18n/fitness";
@@ -167,24 +168,8 @@ export function WorkoutPage() {
   }, [selectedDay, optimisticExercises]);
 
 // Warmups are removed from the UI; we also hide existing warmup exercises to avoid confusion.
-  const orderedExercises = useMemo(() => {
-    if (!selectedDay) return [];
-    const list = [...mergedDayExercises]
-      .filter((e) => !e.isWarmup)
-      .sort((a, b) => (a.order || 0) - (b.order || 0));
-    return list;
-  }, [mergedDayExercises]);
-
-  const grouped = useMemo(() => {
-    const groups: { title: string; items: typeof orderedExercises }[] = [];
-    for (const ex of orderedExercises) {
-      const title = ex.muscles?.split(",")[0]?.trim() || "Other";
-      const last = groups[groups.length - 1];
-      if (last?.title === title) last.items.push(ex);
-      else groups.push({ title, items: [ex] });
-    }
-    return groups;
-  }, [orderedExercises]);
+  const grouped = useMemo(() => groupExercises(mergedDayExercises), [mergedDayExercises]);
+  const orderedExercises = grouped.flatMap(group => group.items);
 
   const total = orderedExercises.length;
   const done = orderedExercises.reduce(
@@ -642,7 +627,7 @@ play("notification", 0.9);
           </div>
 
           {orderedExercises.length > 1 && (
-            <ExerciseOrder key={selectedDay._id} dayId={selectedDay._id} exercises={orderedExercises} accent={accent} />
+            <ExerciseOrder key={selectedDay._id} dayId={selectedDay._id} groups={grouped} accent={accent} />
           )}
 
           {/* No exercises */}
@@ -1069,31 +1054,34 @@ function Modal({
 }
 
 
-function ExerciseOrder({ dayId, exercises, accent }: {
+type ExerciseGroup = { title: string; items: WorkoutDay["exercises"] };
+
+function ExerciseOrder({ dayId, groups, accent }: {
   dayId: WorkoutDay["_id"];
-  exercises: WorkoutDay["exercises"];
+  groups: ExerciseGroup[];
   accent: string;
 }) {
   const reorder = useMutation(api.workouts.reorderExercises);
-  const [draft, setDraft] = useState<WorkoutDay["exercises"] | null>(null);
+  const [draft, setDraft] = useState<ExerciseGroup[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const close = () => { if (!saving) setDraft(null); };
-  function move(id: string, to: number) {
-    setDraft(list => {
-      if (!list || saving || to < 0 || to >= list.length) return list;
-      const from = list.findIndex(ex => ex.id === id);
-      if (from < 0 || from === to) return list;
-      const next = [...list];
-      next.splice(to, 0, ...next.splice(from, 1));
-      return next;
-    });
+  function move(groupIndex: number, id: string, to: number) {
+    if (saving) return;
+    setDraft(list => list?.map((group, index) => {
+      if (index !== groupIndex) return group;
+      const from = group.items.findIndex(ex => ex.id === id);
+      return { ...group, items: moveItem(group.items, from, to) };
+    }) ?? null);
+  }
+  function moveGroup(from: number, to: number) {
+    setDraft(list => list && moveItem(list, from, to));
   }
   async function save() {
     if (!draft || saving) return;
     setSaving(true);
     try {
-      await reorder({ dayId, ids: draft.map(ex => ex.id) });
+      await reorder({ dayId, ids: draft.flatMap(group => group.items.map(ex => ex.id)) });
       setDraft(null);
     } catch {
       toast.error(tr("Could not save order. Reopen and try again."));
@@ -1106,37 +1094,50 @@ function ExerciseOrder({ dayId, exercises, accent }: {
   return (
     <div className="mx-auto flex w-full max-w-4xl justify-end">
       <button className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white/85 hover:bg-white/10"
-        onClick={() => setDraft(exercises)}>↕ {title}</button>
+        onClick={() => setDraft(groups)}>↕ {title}</button>
       {draft && (
         <Modal title={title} accent={accent} onClose={close}>
+          {draft.map((group, gi) => (
+          <section key={group.title} className="mb-3">
+            <div className="flex items-center px-1 text-white">
+              <h3 className="flex-1 text-sm font-bold">{muscleLabel(group.title)}</h3>
+              {draft.length > 1 && <>
+                <button className={arrow} disabled={saving || gi === 0} aria-label={tr("Move {0} up", {0: muscleLabel(group.title)})}
+                  onClick={() => moveGroup(gi, gi - 1)}>↑</button>
+                <button className={arrow} disabled={saving || gi === group.items.length - 1} aria-label={tr("Move {0} down", {0: muscleLabel(group.title)})}
+                  onClick={() => moveGroup(gi, gi + 1)}>↓</button>
+              </>}
+            </div>
           <ol className="space-y-2"
             onLostPointerCapture={() => setDragging(null)}
             onPointerMove={event => {
               if (!dragging || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
               const row = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-exercise-position]");
-              if (row) move(dragging, Number(row.getAttribute("data-exercise-position")));
+              if (row && event.currentTarget.contains(row)) move(gi, dragging, Number(row.getAttribute("data-exercise-position")));
             }}>
-            {draft.map((ex, i) => (
+            {group.items.map((ex, i) => (
               <li key={ex.id} data-exercise-position={i}
                 className="flex items-center rounded-xl border border-white/10 bg-white/5 py-1 text-white"
                 style={dragging === ex.id ? { borderColor: rgbaFromRgb(accent, 1) } : undefined}>
                 <span aria-hidden="true" className="flex h-12 w-10 shrink-0 cursor-grab touch-none select-none items-center justify-center text-xl text-white/60"
                   onPointerDown={event => {
-                    if (saving || event.button !== 0) return;
+                    if (group.items.length < 2 || saving || event.button !== 0) return;
                     event.currentTarget.closest("ol")?.setPointerCapture(event.pointerId);
                     setDragging(ex.id);
-                  }}>⠿</span>
+                  }}>{group.items.length > 1 ? "⠿" : ""}</span>
                 <div className="min-w-0 flex-1 break-words text-sm font-semibold">
                   {i + 1}. {ex.name}
                   <div className="text-xs font-normal text-white/55">{ex.sets} × {ex.reps}</div>
                 </div>
                 <button className={arrow} disabled={saving || i === 0} aria-label={tr("Move {0} up", {0: ex.name})}
-                  onClick={() => move(ex.id, i - 1)}>↑</button>
+                  onClick={() => move(gi, ex.id, i - 1)}>↑</button>
                 <button className={arrow} disabled={saving || i === draft.length - 1} aria-label={tr("Move {0} down", {0: ex.name})}
-                  onClick={() => move(ex.id, i + 1)}>↓</button>
+                  onClick={() => move(gi, ex.id, i + 1)}>↓</button>
               </li>
             ))}
           </ol>
+          </section>
+          ))}
           <div className="sticky bottom-0 flex gap-2 bg-[#090909] pt-3">
             <button disabled={saving} onClick={close} className="flex-1 rounded-xl bg-white/10 py-3 text-white">{tr("Cancel")}</button>
             <button disabled={saving} onClick={save} className="flex-1 rounded-xl py-3 font-semibold text-black"

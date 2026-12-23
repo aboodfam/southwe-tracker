@@ -1,3 +1,4 @@
+import { groupExercises } from "../lib/exerciseOrder";
 import { useState } from "react";
 import { ChoiceSelect } from "./ChoiceSelect";
 import { t as tr, useLocale } from "../i18n";
@@ -34,9 +35,7 @@ export function TodayWorkout({
     day && (!compact || expanded) ? { dateKey } : "skip",
   );
   const action = useSaveAction();
-  const exercises = [...(day?.exercises ?? [])]
-    .filter((exercise) => !exercise.isWarmup)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const exercises = groupExercises(day?.exercises ?? []).flatMap(group => group.items);
   const done = exercises.filter((exercise) =>
     progress?.completedExercises.includes(exercise.id),
   ).length;
