@@ -1,4 +1,8 @@
 {
+  "Reorder exercises": "ترتيب التمارين",
+  "Move {0} up": "نقل {0} لأعلى",
+  "Move {0} down": "نقل {0} لأسفل",
+  "Could not save order. Reopen and try again.": "تعذّر حفظ الترتيب. أعد فتح القائمة وحاول مجددًا.",
   "Block name is required": "اسم الفترة مطلوب",
   "Time is required": "الوقت مطلوب",
   "Block created": "تم إنشاء الفترة",

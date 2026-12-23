@@ -279,7 +279,7 @@ export const addExercise = mutation({
       muscles,
       notes,
       isWarmup: args.isWarmup ?? false,
-      order: existing.length + 1,
+      order: Math.max(0, ...existing.map(ex => ex.order ?? 0)) + 1,
     };
 
     await ctx.db.patch(args.dayId, {
@@ -287,6 +287,29 @@ export const addExercise = mutation({
     });
 
     return ex;
+  },
+});
+
+export const reorderExercises = mutation({
+  args: { dayId: v.id("workoutDays"), ids: v.array(v.string()) },
+  handler: async (ctx, { dayId, ids }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const day = await ctx.db.get(dayId);
+    if (!day || day.userId !== userId || day.deletedAt !== undefined) throw new Error("Workout day not found");
+    await enforceRateLimit(ctx, userId, "workouts:structure", 30, 60_000);
+    const sorted = [...day.exercises].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const visible = sorted.filter(ex => !ex.isWarmup);
+    const byId = new Map(visible.map(ex => [ex.id, ex]));
+    if (ids.length !== visible.length || new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) {
+      throw new Error("Workout exercises changed");
+    }
+    let next = 0;
+    const exercises = sorted.map((original, i) => {
+      const ex = original.isWarmup ? original : byId.get(ids[next++])!;
+      return { ...ex, order: i + 1 };
+    });
+    await ctx.db.patch(dayId, { exercises });
   },
 });
 

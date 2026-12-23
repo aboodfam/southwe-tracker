@@ -1,4 +1,8 @@
 {
+  "Reorder exercises": "Réorganiser les exercices",
+  "Move {0} up": "Monter {0}",
+  "Move {0} down": "Descendre {0}",
+  "Could not save order. Reopen and try again.": "Ordre non enregistré. Rouvrez la liste et réessayez.",
   "Block name is required": "Le nom du bloc est obligatoire",
   "Time is required": "L’heure est obligatoire",
   "Block created": "Bloc créé",

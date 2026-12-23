@@ -1,4 +1,8 @@
 {
+  "Reorder exercises": "调整动作顺序",
+  "Move {0} up": "上移{0}",
+  "Move {0} down": "下移{0}",
+  "Could not save order. Reopen and try again.": "无法保存顺序。请重新打开列表并重试。",
   "Block name is required": "请输入时间块名称",
   "Time is required": "请输入时间",
   "Block created": "时间块已创建",
