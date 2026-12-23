@@ -141,31 +141,27 @@ export function ExerciseResultLog({
     setSaved(false);
   }
   const field =
-    "mt-1 min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-white";
+    "mt-1 min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-white/[.04] px-3 py-2 text-base tabular-nums text-white focus:border-[rgb(var(--sw-accent-rgb))]";
   return (
-    <div className="px-3 pb-2 sm:px-4">
+    <div className="border-t border-white/[.07]">
       <button
         type="button"
         aria-expanded={open}
         disabled={busy}
         onClick={() => setOpen(!open)}
-        className="min-h-11 text-start text-xs font-semibold text-[rgb(var(--sw-accent-rgb))]"
+        className="flex min-h-11 w-full items-center gap-2.5 rounded-b-xl px-3 text-start text-xs font-semibold text-white/80 transition hover:bg-white/[.04] sm:px-4"
       >
-        {open ? tr("Hide set log") : tr("+ Log sets")}
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="text-[rgb(var(--sw-accent-rgb))]">
+          <path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" />
+        </svg>
+        <span className="flex-1">{tr("Log sets")}</span>
+        {open && entries && <span className="tabular-nums text-white/60">{today.length} / {plannedSets}</span>}
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" className={open ? "rotate-180 text-white" : "text-white/45"}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
       {open && (
-        <div className="mb-2 space-y-3 rounded-xl border border-white/10 bg-black/30 p-3 sm:p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold text-white">
-              {tr("Today's sets")}
-            </h4>
-            <span className="text-xs text-white/50">
-              {tr("{0} logged · {1} planned", {
-                0: today.length,
-                1: plannedSets,
-              })}
-            </span>
-          </div>
+        <div className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
           {entries === undefined ? (
             <p role="status" className="text-xs text-white/60">
               {tr("Loading results…")}
@@ -173,11 +169,11 @@ export function ExerciseResultLog({
           ) : (
             <>
               {today.length > 0 && (
-                <ol className="space-y-2">
+                <ol className="divide-y divide-white/10">
                   {today.map((row) => (
                     <li
                       key={row._id}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/10 bg-white/[.025] p-3"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 py-1"
                     >
                       <span className="text-xs text-white/50">
                         {tr("Set {0}", { 0: row.setNumber })}
@@ -376,7 +372,7 @@ export function ExerciseResultLog({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="min-h-11 rounded-xl bg-[rgb(var(--sw-accent-rgb))] px-4 py-2 text-sm font-bold text-black disabled:opacity-50"
+                      className="min-h-11 flex-1 rounded-xl bg-[rgb(var(--sw-accent-rgb))] px-4 py-2 text-sm font-bold text-black disabled:opacity-50"
                     >
                       {busy
                         ? tr("Saving…")

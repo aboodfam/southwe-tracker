@@ -651,7 +651,7 @@ play("notification", 0.9);
                   {g.items.map((ex, ei) => (
                     <div
                       key={ex.id}
-                      className="animate-float-in"
+                      className="animate-float-in rounded-xl border border-white/10 bg-black/25"
                       style={{ ["--delay" as any]: `${220 + gi * 60 + ei * 35}ms` }}
                     >
                       <ExerciseRow
@@ -935,7 +935,7 @@ function ExerciseRow({
 }) {
   useLocale();
   return (
-    <div className="rounded-xl border border-white/10 bg-black/25 hover:bg-black/35 transition p-3 sm:p-4 flex items-start gap-2 sm:gap-3">
+    <div className="rounded-t-xl hover:bg-black/35 transition p-3 sm:p-4 flex items-start gap-2 sm:gap-3">
       <button
         onClick={onToggle}
         disabled={disabled}

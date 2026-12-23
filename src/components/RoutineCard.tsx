@@ -1,5 +1,6 @@
+import { dragTarget, rowShift } from "../lib/routineDrag";
 import { t as tr, useLocale } from "../i18n";
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
@@ -90,35 +91,13 @@ const routineSorted = useMemo(
   [routine.tasks]
 );
 
-// Local ordering so we can reorder instantly in the UI while dragging.
-const [orderedTaskIds, setOrderedTaskIds] = useState<string[]>(() =>
-  routineSorted.map((t) => t.id)
-);
-const orderedTaskIdsRef = useRef<string[]>(orderedTaskIds);
-
-useEffect(() => {
-  orderedTaskIdsRef.current = orderedTaskIds;
-}, [orderedTaskIds]);
-
-// Sync local order with backend updates (keep current order, append new tasks).
-useEffect(() => {
-  const nextSortedIds = routineSorted.map((t) => t.id);
-  setOrderedTaskIds((prev) => {
-    const prevFiltered = prev.filter((id) => nextSortedIds.includes(id));
-    const missing = nextSortedIds.filter((id) => !prevFiltered.includes(id));
-    return [...prevFiltered, ...missing];
-  });
-}, [routineSorted]);
-
-const tasksToRender = useMemo(() => {
-  const map = new Map(routine.tasks.map((t) => [t.id, t]));
-  const ordered = orderedTaskIds
-    .map((id) => map.get(id))
-    .filter(Boolean) as Task[];
-  const missing = routineSorted.filter((t) => !orderedTaskIds.includes(t.id));
-  return [...ordered, ...missing];
-}, [routine.tasks, routineSorted, orderedTaskIds]);
-
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  const tasksToRender = useMemo(() => {
+    if (!pendingOrder) return routineSorted;
+    const rank = new Map(pendingOrder.map((id, i) => [id, i]));
+    return [...routineSorted].sort((a, b) =>
+      (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+  }, [pendingOrder, routineSorted]);
 
   const handleTaskToggle = async (taskId: string) => {
     if (dayLocked || taskToggleLock.current) return;
@@ -246,281 +225,67 @@ const tasksToRender = useMemo(() => {
   };
 
 // -----------------------------
-// Hold + drag reordering (NO deps)
-// - Mouse: click + drag immediately
-// - Touch: long-press 250ms to start (prevents scroll conflicts)
-// - Smooth reordering + no weird bouncing
-// -----------------------------
-const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
-const prevRectsRef = useRef<Record<string, DOMRect>>({});
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const cancelDrag = useRef<(() => void) | null>(null);
+  const [drag, setDrag] = useState<{
+    from: number; to: number; dy: number; distance: number;
+  } | null>(null);
+  const orderKey = JSON.stringify(tasksToRender.map(task => task.id));
+  useEffect(() => () => cancelDrag.current?.(), [orderKey, routine._id]);
 
-const [dragActiveId, setDragActiveId] = useState<string | null>(null);
-const [dragDy, setDragDy] = useState(0);
-const [dragActivated, setDragActivated] = useState(false);
-
-const dragRef = useRef<{
-  activeId: string;
-  pointerId: number;
-  pointerType: string;
-  startY: number;
-  lastY: number;
-  holdTimer: number | null;
-  raf: number | null;
-  activated: boolean;
-  lastInsertAt: number | null;
-} | null>(null);
-
-const snapshotRects = (ids: string[]) => {
-  const rects: Record<string, DOMRect> = {};
-  for (const id of ids) {
-    const el = rowRefs.current[id];
-    if (!el) continue;
-    rects[id] = el.getBoundingClientRect();
-  }
-  prevRectsRef.current = rects;
-};
-
-useLayoutEffect(() => {
-  const rects = prevRectsRef.current;
-  if (!rects || Object.keys(rects).length === 0) return;
-
-  for (const id of orderedTaskIds) {
-    const el = rowRefs.current[id];
-    const from = rects[id];
-    if (!el || !from) continue;
-    const to = el.getBoundingClientRect();
-    const dy = from.top - to.top;
-    if (dy === 0) continue;
-
-    el.animate(
-      [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0px)" }],
-      { duration: 120, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
-    );
-  }
-
-  prevRectsRef.current = {};
-}, [orderedTaskIds]);
-
-const cleanupDrag = () => {
-  const d = dragRef.current;
-  if (!d) return;
-
-  if (d.holdTimer) window.clearTimeout(d.holdTimer);
-  if (d.raf) cancelAnimationFrame(d.raf);
-
-  dragRef.current = null;
-  setDragActiveId(null);
-  setDragDy(0);
-  setDragActivated(false);
-
-  window.removeEventListener("pointermove", onPointerMove, true);
-  window.removeEventListener("pointerup", onPointerUp, true);
-  window.removeEventListener("pointercancel", onPointerUp, true);
-  window.removeEventListener("contextmenu", onContextMenu, true);
-
-  document.body.style.userSelect = "";
-};
-
-useEffect(() => {
-  return () => cleanupDrag();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, []);
-
-const onContextMenu = (e: Event) => {
-  // Prevent end-click menu from breaking pointer events while dragging
-  e.preventDefault();
-};
-
-const scheduleDyUpdate = () => {
-  const d = dragRef.current;
-  if (!d) return;
-  if (d.raf) return;
-
-  d.raf = requestAnimationFrame(() => {
-    const dd = dragRef.current;
-    if (!dd) return;
-    dd.raf = null;
-    setDragDy(dd.lastY - dd.startY);
-  });
-};
-
-const computeInsertAt = (clientY: number, activeId: string, ids: string[]) => {
-  const others = ids.filter((id) => id !== activeId);
-
-  for (let i = 0; i < others.length; i++) {
-    const el = rowRefs.current[others[i]];
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    const mid = r.top + r.height / 2;
-    if (clientY < mid) return i;
-  }
-
-  return others.length;
-};
-
-const maybeReorder = (clientY: number) => {
-  const d = dragRef.current;
-  if (!d || !d.activated) return;
-
-  const activeId = d.activeId;
-  const ids = orderedTaskIdsRef.current;
-  if (!ids.includes(activeId)) return;
-
-  const insertAt = computeInsertAt(clientY, activeId, ids);
-  if (d.lastInsertAt === insertAt) return;
-  d.lastInsertAt = insertAt;
-
-  const next = ids.filter((id) => id !== activeId);
-  next.splice(insertAt, 0, activeId);
-
-  // Only update if something changed
-  if (next.length === ids.length && next.every((v, i) => v === ids[i])) return;
-
-  const activeEl = rowRefs.current[activeId];
-  const dyBefore = d.lastY - d.startY;
-  const naturalTopBefore =
-    activeEl ? activeEl.getBoundingClientRect().top - dyBefore : null;
-
-  snapshotRects(ids);
-  orderedTaskIdsRef.current = next;
-  setOrderedTaskIds(next);
-
-  // Fix "bouncing": when list order changes, the active element's natural top changes.
-  // Adjust startY so the active element stays under the pointer.
-  if (naturalTopBefore != null) {
-    requestAnimationFrame(() => {
-      const dd = dragRef.current;
-      if (!dd || !dd.activated) return;
-
-      const el = rowRefs.current[activeId];
-      if (!el) return;
-
-      const dyNow = dd.lastY - dd.startY;
-      const naturalTopAfter = el.getBoundingClientRect().top - dyNow;
-      const delta = naturalTopAfter - naturalTopBefore;
-
-      if (delta !== 0) {
-        dd.startY += delta;
-        setDragDy(dd.lastY - dd.startY);
+  function startHoldDrag(taskId: string, event: React.PointerEvent<HTMLButtonElement>) {
+    if (pendingOrder || cancelDrag.current || editingTask || removingTaskIds[taskId] ||
+        event.button !== 0 || !event.isPrimary || tasksToRender.length < 2) return;
+    const ids = tasksToRender.map(task => task.id);
+    const from = ids.indexOf(taskId);
+    const rows = ids.map(id => rowRefs.current[id]);
+    if (from < 0 || rows.some(row => !row)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { pointerId, clientY: startY, currentTarget: handle } = event;
+    handle.setPointerCapture(pointerId);
+    const controller = new AbortController();
+    const options = { signal: controller.signal, capture: true };
+    // Measure once. Transforms during the preview must never affect hit testing.
+    const rects = rows.map(row => row!.getBoundingClientRect());
+    const centers = rects.map(row => row.top + row.height / 2);
+    const distance = rects[from].height + rects[1].top - rects[0].bottom;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    function cancel() {
+      controller.abort();
+      cancelDrag.current = null;
+      document.body.style.userSelect = previousSelect;
+      setDrag(null);
+    }
+    cancelDrag.current = cancel;
+    window.addEventListener("blur", cancel, options);
+    window.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); }, options);
+    handle.addEventListener("lostpointercapture", cancel, options);
+    window.addEventListener("pointercancel", e => { if (e.pointerId === pointerId) cancel(); }, options);
+    window.addEventListener("pointermove", e => {
+      if (e.pointerId !== pointerId) return;
+      const dy = Math.max(rects[0].top - rects[from].top,
+        Math.min(e.clientY - startY, rects[rects.length - 1].bottom - rects[from].bottom));
+      setDrag({ from, to: dragTarget(centers, e.clientY, from), dy, distance });
+    }, options);
+    window.addEventListener("pointerup", async e => {
+      if (e.pointerId !== pointerId) return;
+      const to = dragTarget(centers, e.clientY, from);
+      cancel();
+      if (to === from) return;
+      const next = [...ids];
+      next.splice(to, 0, ...next.splice(from, 1));
+      setPendingOrder(next);
+      try {
+        await reorderTasks({ routineId: routine._id, orderedTaskIds: next });
+      } catch {
+        toast.error(tr("Failed to reorder tasks"));
+      } finally {
+        setPendingOrder(null);
       }
-    });
+    }, options);
   }
-};
-
-const onPointerMove = (e: PointerEvent) => {
-  try {
-    const d = dragRef.current;
-    if (!d) return;
-    if (e.pointerId !== d.pointerId) return;
-
-    d.lastY = e.clientY;
-
-    // Touch: allow scrolling until activated
-    if (!d.activated && d.pointerType !== "mouse") {
-      const preDy = Math.abs(d.lastY - d.startY);
-      if (preDy > 12) cleanupDrag();
-      return;
-    }
-
-    if (!d.activated) return;
-
-    // Stop page scroll while dragging
-    e.preventDefault?.();
-
-    scheduleDyUpdate();
-    maybeReorder(e.clientY);
-  } catch {
-    cleanupDrag();
-  }
-};
-
-const onPointerUp = async (e: PointerEvent) => {
-  const d = dragRef.current;
-  if (!d) return;
-  if (e.pointerId !== d.pointerId) return;
-
-  const wasActivated = d.activated;
-  cleanupDrag();
-
-  if (!wasActivated) return;
-
-  const next = orderedTaskIdsRef.current.slice();
-  try {
-    await reorderTasks({ routineId: routine._id, orderedTaskIds: next });
-  } catch (err: any) {
-    toast.error(err?.message ?? tr("Failed to reorder tasks"));
-    setOrderedTaskIds(routineSorted.map((t) => t.id));
-  }
-};
-
-const startHoldDrag = (
-  taskId: string,
-  e: React.PointerEvent<HTMLButtonElement>
-) => {
-  if (editingTask === taskId) return;
-  if (removingTaskIds[taskId]) return;
-
-  // Desktop: only left click
-  if (e.pointerType === "mouse" && e.button !== 0) return;
-
-  e.preventDefault();
-  e.stopPropagation();
-
-  try {
-    e.currentTarget.setPointerCapture(e.pointerId);
-  } catch {}
-
-  dragRef.current = {
-    activeId: taskId,
-    pointerId: e.pointerId,
-    pointerType: e.pointerType,
-    startY: e.clientY,
-    lastY: e.clientY,
-    holdTimer: null,
-    raf: null,
-    activated: false,
-    lastInsertAt: null,
-  };
-
-  document.body.style.userSelect = "none";
-  setDragActiveId(taskId);
-
-  window.addEventListener("pointermove", onPointerMove, {
-    capture: true,
-    passive: false,
-  } as any);
-  window.addEventListener("pointerup", onPointerUp, {
-    capture: true,
-    passive: true,
-  } as any);
-  window.addEventListener("pointercancel", onPointerUp, {
-    capture: true,
-    passive: true,
-  } as any);
-  window.addEventListener("contextmenu", onContextMenu, {
-    capture: true,
-  } as any);
-
-  // Mouse: activate immediately
-  if (e.pointerType === "mouse") {
-    if (dragRef.current) {
-      dragRef.current.activated = true;
-      setDragActivated(true);
-    }
-    return;
-  }
-
-  // Touch: long-press to activate
-  dragRef.current.holdTimer = window.setTimeout(() => {
-    const d = dragRef.current;
-    if (!d) return;
-    d.activated = true;
-    setDragActivated(true);
-    try {
-      (navigator as any).vibrate?.(12);
-    } catch {}
-  }, 250);
-};
 
   return (
     <div
@@ -615,15 +380,15 @@ const startHoldDrag = (
           <div className={`border-t ${colors.border} pt-4`}>
             <div className="space-y-2 sm:space-y-3">
               {tasksToRender.map((task, index) => {
-                const isActive = dragActivated && dragActiveId === task.id;
+                const isActive = drag?.from === index;
                 const style: React.CSSProperties | undefined = isActive
                   ? {
-                      transform: `translateY(${dragDy}px) scale(1.02)`,
+                      transform: `translateY(${drag.dy}px)`,
                       zIndex: 50,
                       position: "relative",
                       willChange: "transform",
                     }
-                  : undefined;
+                  : drag ? { transform: `translateY(${rowShift(index, drag.from, drag.to, drag.distance)}px)`, transition: "transform 140ms ease-out" } : undefined;
 
                 return (
                   <div
@@ -649,7 +414,7 @@ const startHoldDrag = (
                       isNew={!!newTaskIds[task.id]}
                       isRemoving={!!removingTaskIds[task.id]}
                       isDragging={isActive}
-                      dragActive={dragActivated}
+                      dragActive={!!drag}
                       onDragHandlePointerDown={(e) => startHoldDrag(task.id, e)}
                     />
                   </div>
@@ -740,7 +505,7 @@ function TaskItem(props: {
       }`}
       style={{ animationDelay: `${index * 0.05}s`, opacity: dragActive && !isDragging ? 0.92 : 1 }}
     >
-      {/* Drag handle (hold on mobile, drag on desktop) */}
+      {/* Drag handle */}
       <button
         type="button"
         onPointerDown={onDragHandlePointerDown}
@@ -749,7 +514,7 @@ function TaskItem(props: {
           isDragging ? "bg-white/10 text-white/90" : ""
         }`}
         style={{ touchAction: "none" }}
-        title={tr("Hold to reorder")}
+        title={tr("Reorder task")}
         aria-label={tr("Reorder task")}
       >
         <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
