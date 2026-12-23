@@ -559,13 +559,11 @@ play("notification", 0.9);
               boxShadow: `0 0 40px ${rgbaFromRgb(accent, 0.08)}`,
             }}
           >
-            <div className="flex items-start justify-between gap-3 sm:gap-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="min-w-0 flex-1">
                 <div className="text-base sm:text-lg md:text-xl font-bold text-white truncate">
                   {tr("Day")} {selectedIdx + 1}: {splitPreviewNames?.[selectedIdx] ?? selectedDay.name}
                 </div>
-                <div className="mt-1 sm:mt-2 text-sm" style={{ color: "rgba(255,255,255,0.55)" }}>
-                  {tr("Progress")} </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
@@ -583,10 +581,13 @@ play("notification", 0.9);
               </div>
             </div>
 
-            <div className="mt-3 sm:mt-4 flex items-center justify-between text-xs text-white/60">
+            <div className="mt-3 flex items-center justify-between gap-2 text-xs text-white/60">
               <span>
-                {done}/{total} ({Math.round(rate)}%)
+                {tr("Progress")} · {done}/{total} ({Math.round(rate)}%)
               </span>
+              {total > 1 && (
+                <ExerciseOrder key={selectedDay._id} dayId={selectedDay._id} groups={grouped} accent={accent} />
+              )}
             </div>
 
             <div className="mt-2 sm:mt-3 h-2 w-full rounded-full bg-white/5 overflow-hidden">
@@ -625,10 +626,6 @@ play("notification", 0.9);
               </button>
             )}
           </div>
-
-          {orderedExercises.length > 1 && (
-            <ExerciseOrder key={selectedDay._id} dayId={selectedDay._id} groups={grouped} accent={accent} />
-          )}
 
           {/* No exercises */}
           {orderedExercises.length === 0 ? (
@@ -1092,9 +1089,15 @@ function ExerciseOrder({ dayId, groups, accent }: {
   const title = tr("Reorder exercises");
   const arrow = "h-11 w-11 shrink-0 rounded-lg text-xl hover:bg-white/10 disabled:opacity-20";
   return (
-    <div className="mx-auto flex w-full max-w-4xl justify-end">
-      <button className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white/85 hover:bg-white/10"
-        onClick={() => setDraft(groups)}>↕ {title}</button>
+    <div className="shrink-0">
+      <button type="button" aria-haspopup="dialog" aria-label={title}
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-semibold text-white/85 transition hover:bg-white/10"
+        onClick={() => setDraft(groups)}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 7l4-4 4 4M7 3v16M13 17l4 4 4-4M17 21V5" />
+        </svg>
+        {tr("Reorder")}
+      </button>
       {draft && (
         <Modal title={title} accent={accent} onClose={close}>
           {draft.map((group, gi) => (
