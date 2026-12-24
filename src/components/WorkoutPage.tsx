@@ -242,7 +242,7 @@ export function WorkoutPage() {
   const [exModalOpen, setExModalOpen] = useState(false);
   const [exEditId, setExEditId] = useState<string | null>(null);
   const [exName, setExName] = useState("");
-  const [exSets, setExSets] = useState(3);
+  const [setsInput, setSetsInput] = useState("3");
   const [exReps, setExReps] = useState("8-12");
   const [exMuscles, setExMuscles] = useState<(typeof MUSCLE_CATEGORIES)[number]>(
     "Chest"
@@ -257,7 +257,7 @@ export function WorkoutPage() {
     setExerciseError("");
     setExEditId(null);
     setExName("");
-    setExSets(3);
+    setSetsInput("3");
     setExReps("8-12");
 
     const hit = (MUSCLE_CATEGORIES as readonly string[]).find(
@@ -273,7 +273,7 @@ export function WorkoutPage() {
     setExerciseError("");
     setExEditId(ex.id);
     setExName(ex.name);
-    setExSets(ex.sets);
+    setSetsInput(String(ex.sets));
     setExReps(String(ex.reps));
 
     const hit = (MUSCLE_CATEGORIES as readonly string[]).find(
@@ -294,6 +294,7 @@ export function WorkoutPage() {
     if (!n) return toast.error(tr("Exercise name is required"));
     if (!r) return toast.error(tr("Reps is required"));
     if (!m) return toast.error(tr("Muscles is required"));
+    const exSets = Number(setsInput);
     if (!Number.isInteger(exSets) || exSets < 1 || exSets > 100) {
       setExerciseError(tr("Sets must be a whole number from 1 to 100."));
       return;
@@ -762,8 +763,10 @@ play("notification", 0.9);
                   min={1}
                   max={100}
                   step={1}
-                  value={exSets}
-                  onChange={(e) => setExSets(Number(e.target.value))}
+                  inputMode="numeric"
+                  aria-label={tr("Sets")}
+                  value={setsInput}
+                  onChange={(e) => setSetsInput(e.target.value)}
                   className="w-full rounded-xl bg-black/35 border border-white/10 px-3 py-2 text-white/90 focus:outline-none focus:border-white/20"
                 />
               </div>
